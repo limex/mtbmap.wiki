@@ -1,72 +1,107 @@
-To enable rendering of our map, we must prepare geographic data in four steps:
-* Get planet shapefiles
-* Import OpenStreetMap data
-* Download and create height data
-* Configure mapnik style file
+Tutorial for installation of all third party software components needed to run MTB Map project. Following steps should work on fresh Ubuntu 12.04 LTS installation.
 
-**Prepare data structure**
+## Development tools
 
-Create folder `Data` in the project root directory and two subfolders: `shp` and `shadingdata`.
+    sudo apt-get install git-core wget tar unzip bzip2 build-essential python-pip g++ gcc libxml2-dev libbz2-dev automake
 
-## Get planet shapefiles
+## PostgreSQL database
 
-Create directory `world_boundaries`, download planet shapefiles:
+    sudo apt-get install postgresql-9.1 postgresql-contrib-9.1 postgresql-server-dev-9.1 postgresql-client-9.1
 
-    mkdir Data/shp/world_boundaries
-    cd Data/shp/world_boundaries
-    wget http://tile.openstreetmap.org/processed_p.tar.bz2
-    wget http://tile.openstreetmap.org/shoreline_300.tar.bz2
-    wget http://www.nacis.org/naturalearth/110m/cultural/ne_110m_admin_0_boundary_lines_land.zip
+### Install spatial libraries
+Projection library can be installed from packages. GDAL and GEOS are installed from source. We need current versions.
 
-Extract these files in this directory:
+**Projection library**
 
-    tar xvjf processed_p.tar.bz2
-    tar xvjf shoreline_300.tar.bz2
-    unzip ne_110m_admin_0_boundary_lines_land.zip
+    sudo apt-get install proj libproj-dev
 
-## Import OpenStreetMap data
+**GEOS**
 
-Open file `mtbmap/settings/local.py`, edit variables prefixed with `OSM_*` and `OSM2PGSQL_*` according to your system configuration. Choose any data source you want. Anyway, import can take huge amount of time. I recommend some small and well mapped area for testing purposes. For example extract of German region Saarland here: http://download.geofabrik.de/europe/germany/saarland-latest.osm.pbf. Import should take up less than 5 minutes:
+Download and unpack source files. More up-to-date information can be found at http://trac.osgeo.org/geos/wiki/BuildingOnUnixWithAutotools
 
-    python manage.py update_rendering_data
+    wget http://download.osgeo.org/geos/geos-3.3.9.tar.bz2
+    tar xvjf geos-3.3.9.tar.bz2
 
-The same command is used to reimport data again, old records are deleted. There are plenty of other OSM data extracts from [Geofabrik](http://download.geofabrik.de/). If you cannot find one that suits your needs, use [Osmosis](http://wiki.openstreetmap.org/wiki/Osmosis) to create any extract you want.
+Build it in GEOS directory:
 
-## Download and create height data
+    ./configure
+    make
+    sudo make install
 
-### Data for altitude profiles
+**GDAL**
 
-Generating of altitude profile needs old SRTMv2 data. You can download it from http://dds.cr.usgs.gov/srtm/version2_1/SRTM3/
+Download and unpack source files. More up-to-date information can be found at http://trac.osgeo.org/gdal/wiki/BuildingOnUnix
 
-Save these height files in the directory `Data/shadingdata/SRTMv2`. Don't extract ZIP files. Override variable `SRTM_DATA` from `base.py` in `local.py` if necessary. For Saarland, you will need only `N49E006.hgt.zip` and `N49E007.hgt.zip`.
+    wget http://download.osgeo.org/gdal/1.10.1/gdal-1.10.1.tar.gz
+    tar xvfz gdal-1.10.1.tar.gz
 
-### Hillshading, hypsometry, contours
+Change directory and build:
 
-This step is optional. Since it is a little bit complicated, you can render maps without hillshading and contours. Just erase/comment layers with names `hypsometry*`, `hillshade*` and `contours*` (in fact, hypsometry and hillshade doesn't have to be erased, mapnik issues a warning).
+    ./configure
+    make
+    sudo make install
+    
+### PostGIS extension
 
-**Download**
+Install version >= 2.1.0, more info here: http://postgis.net/docs/manual-2.1/postgis_installation.html
 
-We use version 4.1 of SRTM files to generate hillshading, hypsometry and contours. Download it from ftp://xftp.jrc.it/pub/srtmV4/tiff/ to `Data/shadingdata/SRTMv4.1`. Again, if you want just data for our example - Saarland, download just srtm_38_03.zip
+    wget http://download.osgeo.org/postgis/source/postgis-2.1.0.tar.gz
+    tar xvfz postgis-2.1.0.tar.gz
+    cd postgis-2.1.0
+    ./configure
+    make
+    sudo make install
 
-**Create data**
+## Osm2pgsql
 
-We don't have tutorial for this yet. You can have a look at files in `height_data_processing` app, but these are not up to date. You'd better look at OpenStreetMap Wiki and use tutorials from there. Search for Contours or Hillshading.
+Download current GIT version, see http://wiki.openstreetmap.org/wiki/Osm2pgsql for more info. Installation is not necessary. You may want to read PBF files. Install following libraries:
 
-## Configure Mapnik style file
+    sudo apt-get install libprotobuf-c0-dev protobuf-c-compiler
 
-Mapnik styles are located in `styles/mapnik/my_styles`. Update carefully all data sources in `mapnik2normal.xml`. Set correct database names and ports, paths to shapefiles and height files. You can do the same with `mapnik2print.xml`, but it can be done automatically later. Set database password entity in file `../inc/ent.xml.inc`.
+Now it is possible to compile Osm2pgsql from source:
 
-## Create map image
+    git clone https://github.com/openstreetmap/osm2pgsql.git
+    cd osm2pgsql
+    ./autogen.sh
+    ./configure
+    sed -i 's/-g -O2/-O2 -march=native -fomit-frame-pointer/' Makefile
+    make
 
-You have all necessary geographic data for rendering uploaded in the database and on your hard drive. Try to render your first MTB map image, set `lat`, `lon` and `zoom` in `render_map.py` as you need:
+## Mapnik
 
-    cd styles/mapnik
-    python render_map.py
+Use latest stable version of mapnik, see https://github.com/mapnik/mapnik/wiki/UbuntuInstallation for current info. Install dependencies:
 
-If everything goes well, you can see and open file `map.png` in the working directory.
+    sudo apt-get install libicu-dev python-dev libfreetype6 libfreetype6-dev libjpeg-dev libltdl7 libltdl-dev libpng-dev libtiff-dev libcairo2 libcairo2-dev python-cairo python-cairo-dev libcairomm-1.0-1 libcairomm-1.0-dev ttf-unifont ttf-dejavu ttf-dejavu-core ttf-dejavu-extra python-nose clang libpq-dev
+    sudo apt-get install libboost-filesystem1.48-dev libboost-program-options1.48-dev libboost-python1.48-dev libboost-regex1.48-dev libboost-system1.48-dev libboost-thread1.48-dev
+
+Download and install from source:
+
+    git clone https://github.com/mapnik/mapnik
+    cd mapnik
+    git checkout v2.2.0
+    ./configure
+    make
+    sudo make install
+    sudo ldconfig
+
+Try to import mapnik library in python console. No output means success:
+
+    python
+    >>> import mapnik
+    >>> 
+
+## Web server
+We use web server Apache with mod_wsgi:
+
+    sudo apt-get install apache2 apache2-prefork-dev apache2-utils
+
+## Django and other python libs
+
+    sudo pip install  "Django>=1.6,<1.7" django-transmeta South
+    sudo apt-get install python-psycopg2
+    sudo pip install Pillow numpy cairosvg
 
 ## Summary
 
-You have downloaded, imported and created all necessary data for rendering and also height data to generate altitude profiles. Try this function in web browser (Routes -> Draw -> Create altitude profile). You can also try 'Export', just make sure to disable 'Legend' and 'Resolution for print'.
+Basic software needed to start development locally is installed. You can [[set up MTB map project | MTB-Map-Setup]] now. If you want to enable routing, follow [[Routing-Installation]] instructions. To set up tile serving functionality, see [[Tile-Server-Setup]]
 
-Next step is to [[create legend|Create-Legend]].
